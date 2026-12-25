@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ProfessorController;
 use App\Http\Controllers\StudentController;
 use Illuminate\Support\Facades\Route;
@@ -9,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', fn () => auth()->check() ? match (auth()->user()->role) { 'ADMIN'=>redirect()->route('admin.dashboard'),'ENSEIGNANT'=>redirect()->route('professor.dashboard'),'ETUDIANT'=>redirect()->route('student.dashboard'),default=>redirect()->route('login') } : redirect()->route('login'));
 Route::middleware('guest')->group(function(){Route::get('/login',[AuthController::class,'create'])->name('login');Route::post('/login',[AuthController::class,'store'])->name('login.store');});
 Route::post('/logout',[AuthController::class,'destroy'])->middleware('auth')->name('logout');
+Route::put('/account/password',[AccountController::class,'password'])->middleware('auth')->name('account.password');
 Route::middleware(['auth','role:ADMIN'])->prefix('admin')->name('admin.')->group(function(){
     Route::get('/',[AdminController::class,'dashboard'])->name('dashboard');
     Route::get('/{resource}',[AdminController::class,'resource'])->whereIn('resource',['students','teachers','users','departments','formations','filieres','modules','registrations','evaluations','grades','announcements'])->name('resource');

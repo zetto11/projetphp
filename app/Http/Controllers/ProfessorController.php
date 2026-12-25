@@ -38,7 +38,7 @@ class ProfessorController extends Controller
             'evaluations' => DB::table('evaluation as ev')->join('enseignement as en','en.id_enseignement','=','ev.id_enseignement')->join('module as m','m.id_module','=','en.id_module')->where('en.id_enseignant',$id)->select('ev.*','m.code_module','m.nom_module')->orderByDesc('ev.date_evaluation')->get(),
             'grades' => DB::table('note as n')->join('evaluation as ev','ev.id_evaluation','=','n.id_evaluation')->join('enseignement as en','en.id_enseignement','=','ev.id_enseignement')->join('inscription as i','i.id_inscription','=','n.id_inscription')->join('etudiant as s','s.id_etudiant','=','i.id_etudiant')->join('module as m','m.id_module','=','en.id_module')->where('en.id_enseignant',$id)->select('n.*','s.nom','s.prenom','s.CNE','ev.libelle','m.code_module')->orderByDesc('n.date_saisie')->get(),
             'announcements' => $this->announcements('ENSEIGNANT')->get(),
-            'notifications' => DB::table('annonce as a')->leftJoin('annonce_lecture as l',function($j){$j->on('l.id_annonce','=','a.id_annonce')->where('l.id_utilisateur','=',auth()->id());})->where('a.statut','PUBLIEE')->where(fn($q)=>$q->where('a.destinataires','ENSEIGNANT')->orWhere('a.destinataires','TOUS'))->where(fn($q)=>$q->whereNull('a.date_expiration')->orWhereDate('a.date_expiration','>=',today()))->select('a.*','l.date_lecture')->orderByDesc('a.date_publication')->get(),
+            'notifications' => DB::table('Annonce as a')->leftJoin('AnnonceLecture as l',function($j){$j->on('l.id_annonce','=','a.id_annonce')->where('l.id_utilisateur','=',auth()->id());})->where('a.statut','PUBLIEE')->where(fn($q)=>$q->where('a.destinataires','ENSEIGNANT')->orWhere('a.destinataires','TOUS'))->where(fn($q)=>$q->whereNull('a.date_expiration')->orWhereDate('a.date_expiration','>=',today()))->select('a.*','l.date_lecture')->orderByDesc('a.date_publication')->get(),
             'profile' => DB::table('enseignant as e')->join('utilisateur as u','u.id_utilisateur','=','e.id_utilisateur')->where('e.id_enseignant',$id)->select('e.*','u.email','u.nom_utilisateur')->first(),
             default => abort(404),
         };
@@ -52,7 +52,7 @@ class ProfessorController extends Controller
     public function markAnnouncementRead(int $announcement): \Illuminate\Http\RedirectResponse
     {
         $visible=$this->announcements('ENSEIGNANT')->where('id_annonce',$announcement)->exists(); abort_unless($visible,404);
-        DB::table('annonce_lecture')->updateOrInsert(['id_annonce'=>$announcement,'id_utilisateur'=>auth()->id()],['date_lecture'=>now()]); return back()->with('status','Annonce marquée comme lue.');
+        DB::table('AnnonceLecture')->updateOrInsert(['id_annonce'=>$announcement,'id_utilisateur'=>auth()->id()],['date_lecture'=>now()]); return back()->with('status','Annonce marquée comme lue.');
     }
 
     public function saveGrade(Request $request): \Illuminate\Http\RedirectResponse
