@@ -1,0 +1,1 @@
+document.addEventListener('click',event=>{const open=event.target.closest('[data-open]');if(open){document.getElementById(open.dataset.open)?.showModal();return}if(event.target.closest('[data-close]'))event.target.closest('dialog')?.close()});document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()}));
