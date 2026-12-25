@@ -1,0 +1,15 @@
+/vendor
+/node_modules
+/public/build
+/public/hot
+/storage/*.key
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/.env
+/.env.*.local
+/auth.json
+/phpunit.xml
+.phpunit.result.cache
+.DS_Store
+Thumbs.db
