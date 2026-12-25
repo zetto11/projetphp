@@ -27,13 +27,20 @@ class ProfessorController extends Controller
         return view('portal.dashboard', ['role'=>'professor','title'=>'Tableau de bord','kpis'=>$kpis,'modules'=>$modules,'chart'=>$byModule,'announcements'=>$announcements]);
     }
 
-    private function modulesQuery(int $id) { return DB::table('enseignement as en')->join('module as m','m.id_module','=','en.id_module')->join('filiere as f','f.id_filiere','=','en.id_filiere')->join('annee_univ as a','a.id_annee','=','en.id_annee')->join('semestre as s','s.id_semestre','=','en.id_semestre')->where('en.id_enseignant',$id)->select('en.id_enseignement','m.code_module','m.nom_module','f.nom_filiere','a.libelle as annee','s.libelle as semestre','en.coefficient_module'); }
+    private function modulesQuery(int $id) { return DB::table('enseignement as en')->join('module as m','m.id_module','=','en.id_module')->join('filiere as f','f.id_filiere','=','en.id_filiere')->join('annee_univ as a','a.id_annee','=','en.id_annee')->join('semestre as s','s.id_semestre','=','en.id_semestre')->where('en.id_enseignant',$id)->select('en.id_enseignement','en.id_filiere','en.id_annee','en.statut','m.code_module','m.nom_module','f.nom_filiere','a.libelle as annee','s.libelle as semestre','en.coefficient_module'); }
 
-    public function page(string $page): View
+    private function filteredModules(int $id, Request $request)
+    {
+        $query=$this->modulesQuery($id);
+        foreach(['id_module'=>'en.id_module','id_annee'=>'en.id_annee','id_semestre'=>'en.id_semestre'] as $key=>$column) if($request->integer($key)>0) $query->where($column,$request->integer($key));
+        return $query->orderBy('m.nom_module')->get();
+    }
+
+    public function page(Request $request, string $page): View
     {
         $id = $this->teacherId(); abort_unless($id,403);
         $data = match ($page) {
-            'modules' => $this->modulesQuery($id)->orderBy('m.nom_module')->get(),
+            'modules' => $this->filteredModules($id,$request),
             'students' => DB::table('enseignement as en')->join('inscription as i',function($j){$j->on('i.id_filiere','=','en.id_filiere')->on('i.id_annee','=','en.id_annee')->where('i.statut','=','VALIDEE');})->join('etudiant as s','s.id_etudiant','=','i.id_etudiant')->join('module as m','m.id_module','=','en.id_module')->where('en.id_enseignant',$id)->select('s.CNE','s.nom','s.prenom','m.code_module','m.nom_module')->distinct()->orderBy('m.code_module')->orderBy('s.nom')->get(),
             'evaluations' => DB::table('evaluation as ev')->join('enseignement as en','en.id_enseignement','=','ev.id_enseignement')->join('module as m','m.id_module','=','en.id_module')->where('en.id_enseignant',$id)->select('ev.*','m.code_module','m.nom_module')->orderByDesc('ev.date_evaluation')->get(),
             'grades' => DB::table('note as n')->join('evaluation as ev','ev.id_evaluation','=','n.id_evaluation')->join('enseignement as en','en.id_enseignement','=','ev.id_enseignement')->join('inscription as i','i.id_inscription','=','n.id_inscription')->join('etudiant as s','s.id_etudiant','=','i.id_etudiant')->join('module as m','m.id_module','=','en.id_module')->where('en.id_enseignant',$id)->select('n.*','s.nom','s.prenom','s.CNE','ev.libelle','m.code_module')->orderByDesc('n.date_saisie')->get(),
@@ -44,7 +51,14 @@ class ProfessorController extends Controller
         };
         $studentsForGrade = $page === 'grades' ? DB::table('enseignement as en')->join('inscription as i',function($j){$j->on('i.id_filiere','=','en.id_filiere')->on('i.id_annee','=','en.id_annee')->where('i.statut','=','VALIDEE');})->join('etudiant as s','s.id_etudiant','=','i.id_etudiant')->where('en.id_enseignant',$id)->select('i.id_inscription','s.nom','s.prenom')->distinct()->orderBy('s.nom')->get() : collect();
         $evaluationOptions = $page === 'grades' ? DB::table('evaluation as ev')->join('enseignement as en','en.id_enseignement','=','ev.id_enseignement')->join('module as m','m.id_module','=','en.id_module')->where('en.id_enseignant',$id)->select('ev.id_evaluation','ev.libelle','ev.note_max','m.code_module')->orderBy('m.code_module')->get() : collect();
-        return view('portal.page', ['role'=>'professor','page'=>$page,'title'=>['announcements'=>'Annonces','notifications'=>'Notifications','students'=>'Mes étudiants','modules'=>'Mes modules','grades'=>'Notes','evaluations'=>'Évaluations','profile'=>'Mon profil'][$page],'data'=>$data,'studentsForGrade'=>$studentsForGrade,'evaluationOptions'=>$evaluationOptions]);
+        $moduleOptions = $page === 'modules' ? [
+            'modules'=>DB::table('enseignement as en')->join('module as m','m.id_module','=','en.id_module')->where('en.id_enseignant',$id)->orderBy('m.code_module')->pluck('m.code_module','m.id_module'),
+            'years'=>DB::table('enseignement as en')->join('annee_univ as a','a.id_annee','=','en.id_annee')->where('en.id_enseignant',$id)->orderByDesc('a.date_debut')->pluck('a.libelle','a.id_annee'),
+            'semesters'=>DB::table('enseignement as en')->join('semestre as s','s.id_semestre','=','en.id_semestre')->where('en.id_enseignant',$id)->orderBy('s.numero_semestre')->pluck('s.libelle','s.id_semestre'),
+        ] : [];
+        $moduleRosters = [];
+        if ($page === 'modules') foreach ($data as $module) $moduleRosters[$module->id_enseignement] = DB::table('inscription as i')->join('etudiant as s','s.id_etudiant','=','i.id_etudiant')->join('utilisateur as u','u.id_utilisateur','=','s.id_utilisateur')->where('i.id_filiere',$module->id_filiere)->where('i.id_annee',$module->id_annee)->where('i.statut','VALIDEE')->select('s.CNE','s.nom','s.prenom','u.email')->orderBy('s.nom')->get();
+        return view('portal.page', ['role'=>'professor','page'=>$page,'title'=>['announcements'=>'Annonces','notifications'=>'Notifications','students'=>'Mes étudiants','modules'=>'Mes modules','grades'=>'Notes','evaluations'=>'Évaluations','profile'=>'Mon profil'][$page],'data'=>$data,'studentsForGrade'=>$studentsForGrade,'evaluationOptions'=>$evaluationOptions,'moduleRosters'=>$moduleRosters,'moduleOptions'=>$moduleOptions,'moduleFilters'=>['id_module'=>$request->integer('id_module'),'id_annee'=>$request->integer('id_annee'),'id_semestre'=>$request->integer('id_semestre')]]);
     }
 
     private function announcements(string $audience) { return DB::table('annonce')->where('statut','PUBLIEE')->where(function($q)use($audience){$q->where('destinataires',$audience)->orWhere('destinataires','TOUS');})->where(fn($q)=>$q->whereNull('date_expiration')->orWhereDate('date_expiration','>=',today()))->orderByDesc('date_publication'); }
